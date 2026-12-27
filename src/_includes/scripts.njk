@@ -10,6 +10,48 @@
     </div>
 
     <script>
+(function(){
+  if (window.__jdConvTrackingInit) return;
+  window.__jdConvTrackingInit = true;
+  function send(name, params) {
+    if (typeof window.gtag === 'function') {
+      window.gtag('event', name, Object.assign({ event_category: 'lead', page_path: window.location.pathname }, params || {}));
+    }
+  }
+  document.addEventListener('click', function(e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a) return;
+    var href = (a.getAttribute('href') || '').trim();
+    if (!href || href === '#') return;
+    var text = (a.textContent || '').trim().slice(0, 80);
+    var lower = href.toLowerCase();
+    if (lower.indexOf('tel:') === 0) {
+      send('phone_click', { link_url: href, link_text: text });
+    } else if (lower.indexOf('mailto:') === 0) {
+      send('generate_lead', { lead_source: 'mailto', link_url: href, link_text: text });
+    } else if (lower.indexOf('wa.me') !== -1 || lower.indexOf('whatsapp.com') !== -1) {
+      send('whatsapp_click', { link_url: href, link_text: text });
+    } else if (/calendly\.com|book\.jurisdigital|meet\.jurisdigital|resdiary|opentable|sevenrooms|airbnb\.com|vrbo\.com|cal\.com/i.test(lower) || /\b(book|reserve|schedule|consultation|free audit|free quote|get quote|case evaluation)\b/i.test(text)) {
+      send('booking_click', { link_url: href, link_text: text });
+    } else if (/^https?:\/\//i.test(href)) {
+      try {
+        var u = new URL(href);
+        if (u.hostname && u.hostname !== window.location.hostname && !/facebook|twitter|instagram|linkedin|youtube|tiktok|x\.com|google\.com\/maps/i.test(u.hostname)) {
+          send('outbound_lead_click', { link_url: href, link_domain: u.hostname, link_text: text });
+        }
+      } catch (err) {}
+    }
+  }, true);
+  document.addEventListener('submit', function(e) {
+    var form = e.target;
+    if (!form || form.tagName !== 'FORM') return;
+    if ((form.getAttribute('role') || '').toLowerCase() === 'search') return;
+    if ((form.getAttribute('method') || '').toLowerCase() === 'get' && form.querySelector('input[type="search"], input[name="q"], input[name="s"]')) return;
+    send('generate_lead', { lead_source: 'form_submit', form_id: form.id || form.getAttribute('name') || 'form' });
+  }, true);
+})();
+</script>
+    <script>
         // Header shadow on scroll
         var header = document.getElementById('header');
         if (header) {
