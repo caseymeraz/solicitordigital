@@ -11,12 +11,59 @@
 
     <script>
 (function(){
-  if (window.__jdConvTrackingInit) return;
+  if (window.__jdLeadAlertV2) return;
+  window.__jdLeadAlertV2 = true;
   window.__jdConvTrackingInit = true;
+  var WA_URL = 'https://lead-whatsapp-alerts.cmeraz.workers.dev/api/lead-alert';
   function send(name, params) {
     if (typeof window.gtag === 'function') {
       window.gtag('event', name, Object.assign({ event_category: 'lead', page_path: window.location.pathname }, params || {}));
     }
+  }
+  function extractLead(form) {
+    var email = '', name = '', first = '', last = '', phone = '', msgs = [];
+    var emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    var fields = form.querySelectorAll('input, textarea, select');
+    for (var i = 0; i < fields.length; i++) {
+      var el = fields[i];
+      var type = (el.type || '').toLowerCase();
+      if (type === 'password' || type === 'hidden' || type === 'submit' || type === 'button' || type === 'file' || type === 'checkbox' || type === 'radio') continue;
+      var val = (el.value || '').trim();
+      if (!val) continue;
+      var key = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
+      if (/card|cvv|cvc|ssn|csrf|token|captcha|honeypot|gotcha/.test(key)) continue;
+      if (!email && (type === 'email' || /e-?mail/.test(key) || emailRe.test(val))) {
+        if (emailRe.test(val)) { email = val; continue; }
+      }
+      if (!phone && (type === 'tel' || /phone|tel|mobile|cell|whatsapp/.test(key))) {
+        phone = val; continue;
+      }
+      if (/first.?name|fname/.test(key) && !first) { first = val; continue; }
+      if (/last.?name|lname/.test(key) && !last) { last = val; continue; }
+      if (!name && /\b(name|full.?name|your.?name)\b/.test(key) && !/company|firm|business/.test(key)) { name = val; continue; }
+      if (el.tagName === 'TEXTAREA' || /message|note|detail|comment|inquiry|project|firm|company|service|budget|subject|case/.test(key)) {
+        msgs.push(val.slice(0, 120));
+      }
+    }
+    if (!name && (first || last)) name = (first + ' ' + last).trim();
+    return { email: email, name: name, phone: phone, message: msgs.join(' | ').slice(0, 240) };
+  }
+  function notifyWhatsApp(form) {
+    try {
+      if (form.checkValidity && !form.checkValidity()) return;
+      var lead = extractLead(form);
+      if (!lead.email) return;
+      var payload = JSON.stringify({
+        site: window.location.hostname,
+        page: window.location.pathname,
+        form: form.id || form.getAttribute('name') || 'form',
+        name: lead.name,
+        email: lead.email,
+        phone: lead.phone,
+        message: lead.message
+      });
+      fetch(WA_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: payload, keepalive: true }).catch(function(){});
+    } catch (err) {}
   }
   document.addEventListener('click', function(e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
@@ -31,7 +78,7 @@
       send('generate_lead', { lead_source: 'mailto', link_url: href, link_text: text });
     } else if (lower.indexOf('wa.me') !== -1 || lower.indexOf('whatsapp.com') !== -1) {
       send('whatsapp_click', { link_url: href, link_text: text });
-    } else if (/calendly\.com|book\.jurisdigital|meet\.jurisdigital|resdiary|opentable|sevenrooms|airbnb\.com|vrbo\.com|cal\.com/i.test(lower) || /\b(book|reserve|schedule|consultation|free audit|free quote|get quote|case evaluation)\b/i.test(text)) {
+    } else if (/calendly\.com|book\.jurisdigital|meet\.jurisdigital|resdiary|opentable|sevenrooms|airbnb\.com|vrbo\.com|cal\.com/i.test(lower) || /\b(book|reserve|schedule|consultation|free audit|free quote|get quote|case evaluation|growth audit)\b/i.test(text)) {
       send('booking_click', { link_url: href, link_text: text });
     } else if (/^https?:\/\//i.test(href)) {
       try {
@@ -48,6 +95,7 @@
     if ((form.getAttribute('role') || '').toLowerCase() === 'search') return;
     if ((form.getAttribute('method') || '').toLowerCase() === 'get' && form.querySelector('input[type="search"], input[name="q"], input[name="s"]')) return;
     send('generate_lead', { lead_source: 'form_submit', form_id: form.id || form.getAttribute('name') || 'form' });
+    notifyWhatsApp(form);
   }, true);
 })();
 </script>
